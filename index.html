@@ -1829,6 +1829,194 @@
     }
 
     /*************************************************************************
+     * 9A. EXCEL (.XLSX) TEMPLATE, BULK IMPORT & EXPORT FOR STUDENTS
+     *************************************************************************/
+    function downloadStudentExcelTemplate() {
+      if (typeof XLSX === 'undefined') {
+        showToast('Excel library is still loading. Please try again in a moment.', 'error');
+        return;
+      }
+      const ay = state.filters.academicYear;
+      const sampleRows = [
+        {
+          'Student ID': 'ICP-26-107',
+          'Full Name': 'Nayla Putri Ramadhani',
+          'Parent Name': 'Hendra Setiawan',
+          'Grade': '1',
+          'Class': 'Stanford',
+          'Academic Year': ay,
+          'Gender': 'Female',
+          'Status': 'Active'
+        },
+        {
+          'Student ID': 'ICP-26-207',
+          'Full Name': 'Rafa Alfarizi Pratama',
+          'Parent Name': 'Agus Pratama',
+          'Grade': '2',
+          'Class': 'Oxford',
+          'Academic Year': ay,
+          'Gender': 'Male',
+          'Status': 'Active'
+        },
+        {
+          'Student ID': 'ICP-26-307',
+          'Full Name': 'Zayyan Malik Ibrahim',
+          'Parent Name': 'Ibrahim Hasan',
+          'Grade': '3',
+          'Class': 'Harvard',
+          'Academic Year': ay,
+          'Gender': 'Male',
+          'Status': 'Active'
+        }
+      ];
+
+      const ws = XLSX.utils.json_to_sheet(sampleRows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Students_Template');
+      XLSX.writeFile(wb, `MIMSUKA_ICP_Student_Template_${ay.replace('/', '-')}.xlsx`);
+      showToast('Excel template downloaded!');
+    }
+
+    function exportStudentsToExcel() {
+      if (typeof XLSX === 'undefined') {
+        showToast('Excel library is still loading. Please try again in a moment.', 'error');
+        return;
+      }
+      const ay = state.filters.academicYear;
+      const rows = appData.students
+        .filter(s => s.academicYear === ay)
+        .map(s => ({
+          'Student ID': s.id,
+          'Full Name': s.fullName,
+          'Parent Name': s.parentName || '',
+          'Grade': s.grade,
+          'Class': s.className,
+          'Grade/Class': `${s.grade}/${s.className}`,
+          'Academic Year': s.academicYear,
+          'Gender': s.gender || 'Female',
+          'Status': s.status || 'Active'
+        }));
+
+      if (rows.length === 0) {
+        showToast(`No students found in ${ay} to export.`, 'error');
+        return;
+      }
+
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'ICP_Students');
+      XLSX.writeFile(wb, `MIMSUKA_ICP_Students_${ay.replace('/', '-')}.xlsx`);
+      showToast(`Exported ${rows.length} student records to Excel!`);
+    }
+
+    function handleImportStudentsExcel(event) {
+      const file = event && event.target && event.target.files && event.target.files[0];
+      if (!file) return;
+      if (typeof XLSX === 'undefined') {
+        showToast('Excel library is still loading. Please try again in a moment.', 'error');
+        event.target.value = '';
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          const firstSheetName = workbook.SheetNames[0];
+          const worksheet = workbook.Sheets[firstSheetName];
+          const jsonRows = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
+
+          if (!Array.isArray(jsonRows) || jsonRows.length === 0) {
+            showToast('The uploaded Excel file is empty.', 'error');
+            return;
+          }
+
+          let addedCount = 0;
+          let updatedCount = 0;
+          let skippedCount = 0;
+          const defaultAy = state.filters.academicYear;
+
+          jsonRows.forEach(row => {
+            const norm = {};
+            Object.keys(row).forEach(k => {
+              norm[String(k).trim().toLowerCase()] = String(row[k] ?? '').trim();
+            });
+
+            const id = norm['student id'] || norm['student_id'] || norm['id'] || norm['nis'] || '';
+            const fullName = norm['full name'] || norm['fullname'] || norm['name'] || norm['nama siswa'] || '';
+            const parentName = norm['parent name'] || norm['parent/guardian'] || norm['parent'] || norm['orang tua'] || '';
+            let grade = norm['grade'] || norm['tingkat'] || '';
+            let className = norm['class'] || norm['class name'] || norm['kelas'] || '';
+
+            const combinedGc = norm['grade/class'] || norm['grade / class'] || '';
+            if ((!grade || !className) && combinedGc.includes('/')) {
+              const parts = combinedGc.split('/');
+              grade = grade || parts[0].trim();
+              className = className || parts[1].trim();
+            }
+
+            const academicYear = norm['academic year'] || norm['tahun ajaran'] || defaultAy;
+            const genderRaw = (norm['gender'] || norm['jenis kelamin'] || 'Female').toLowerCase();
+            const gender = genderRaw.startsWith('m') || genderRaw === 'l' ? 'Male' : 'Female';
+            const status = norm['status'] || 'Active';
+
+            if (!id || !fullName || !grade || !className) {
+              skippedCount++;
+              return;
+            }
+
+            ensureGradeClassExistsInYear(academicYear, grade, className);
+
+            const existingIdx = appData.students.findIndex(
+              s => s.id.toLowerCase() === id.toLowerCase() && s.academicYear === academicYear
+            );
+
+            if (existingIdx !== -1) {
+              appData.students[existingIdx] = {
+                ...appData.students[existingIdx],
+                fullName,
+                parentName,
+                grade,
+                className,
+                academicYear,
+                gender,
+                status
+              };
+              updatedCount++;
+            } else {
+              appData.students.push({
+                id,
+                fullName,
+                parentName,
+                grade,
+                className,
+                academicYear,
+                gender,
+                status
+              });
+              addedCount++;
+            }
+          });
+
+          if (addedCount === 0 && updatedCount === 0) {
+            showToast('No valid rows found. Ensure columns include Student ID, Full Name, Grade, and Class.', 'error');
+          } else {
+            saveData();
+            showToast(`Excel import complete: ${addedCount} added, ${updatedCount} updated${skippedCount > 0 ? `, ${skippedCount} skipped` : ''}.`);
+            renderApp();
+          }
+        } catch (err) {
+          console.error('Excel import error:', err);
+          showToast('Failed to read Excel file. Please use the provided .xlsx template.', 'error');
+        } finally {
+          event.target.value = '';
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    /*************************************************************************
      * 9B. SUBJECTS, CHAPTERS (BAB) & LEARNING OBJECTIVES (LO) PAGE
      *************************************************************************/
     function renderCurriculumPage() {
@@ -2857,6 +3045,54 @@
       renderApp();
     }
 
+    async function downloadMergedClassPdf(grade, className) {
+      const ay = state.filters.academicYear;
+      const sem = state.filters.semester;
+      const classStudents = appData.students.filter(
+        s => s.academicYear === ay && String(s.grade) === String(grade) && String(s.className) === String(className) && s.status === 'Active'
+      );
+
+      if (classStudents.length === 0) {
+        showToast(`No active students found in Grade/Class ${grade}/${className}.`, 'error');
+        return;
+      }
+      if (typeof html2pdf === 'undefined') {
+        showToast('PDF library still loading. Please try again.', 'error');
+        return;
+      }
+
+      showToast(`Generating merged A4 PDF for ${classStudents.length} students in ${grade}/${className}...`, 'info');
+      const container = document.createElement('div');
+      container.style.position = 'fixed';
+      container.style.left = '-9999px';
+      container.style.top = '0';
+      container.style.width = '210mm';
+      container.innerHTML = classStudents
+        .map((st, idx) => buildSingleStudentA4Html(st, ay, sem, idx < classStudents.length - 1))
+        .join('');
+      document.body.appendChild(container);
+
+      try {
+        await html2pdf()
+          .set({
+            margin: 0,
+            filename: `Report_Cards_Grade_${grade}_${className}_${ay.replace('/', '-')}_${sem.replace(/\s+/g, '_')}.pdf`,
+            image: { type: 'jpeg', quality: 0.95 },
+            html2canvas: { scale: 2, useCORS: true, logging: false },
+            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+            pagebreak: { mode: ['css', 'legacy'], after: '.a4-page-break' }
+          })
+          .from(container)
+          .save();
+        showToast(`Merged Class PDF downloaded (${classStudents.length} students)!`);
+      } catch (err) {
+        console.error('Merged PDF error:', err);
+        showToast('Failed to generate merged class PDF.', 'error');
+      } finally {
+        document.body.removeChild(container);
+      }
+    }
+
     function renderReportsPage() {
       const ay = state.filters.academicYear;
       const sem = state.filters.semester;
@@ -3453,9 +3689,20 @@
     function renderApp() {
       const root = document.getElementById('app-root');
       if (!root) return;
-      root.innerHTML = state.currentUser ? renderMainLayout() : renderLoginScreen();
-      if (typeof lucide !== 'undefined' && lucide.createIcons) {
-        lucide.createIcons();
+      try {
+        root.innerHTML = state.currentUser ? renderMainLayout() : renderLoginScreen();
+      } catch (err) {
+        console.error('Render error:', err);
+        root.innerHTML = `<div class="p-8 max-w-xl mx-auto mt-10 bg-white rounded-2xl border border-red-200 text-sm text-red-700">
+          <strong>UI Render Error:</strong> ${escapeHtml(err.message)}
+        </div>`;
+      }
+      try {
+        if (typeof lucide !== 'undefined' && lucide.createIcons) {
+          lucide.createIcons();
+        }
+      } catch (iconErr) {
+        console.warn('Lucide icon init warning:', iconErr);
       }
     }
 
