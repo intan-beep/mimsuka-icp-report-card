@@ -123,6 +123,8 @@
         : null;
 
     let isSyncingFromCloud = false;
+    let isSavingToCloud = false;
+    let lastLocalMutationAt = 0;
     let lastCloudToastAt = 0;
 
     function notifyCloudIssue(msg) {
@@ -461,6 +463,7 @@
     }
 
     function saveData(dataObj = appData) {
+      lastLocalMutationAt = Date.now();
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(dataObj));
       } catch (e) {
@@ -468,30 +471,44 @@
         showToast('Warning: Browser storage quota exceeded or restricted.', 'error');
       }
 
-      if (supabaseClient && !isSyncingFromCloud) {
-        supabaseClient
-          .from('icp_app_state')
-          .upsert({
-            id: SUPABASE_ROW_ID,
-            data: dataObj,
-            updated_at: new Date().toISOString()
-          })
-          .then(({ error }) => {
-            if (error) {
-              console.error('Supabase sync error:', error);
-              const isPermErr = error.code === '42501' || (error.message && error.message.includes('permission denied'));
-              notifyCloudIssue(
-                isPermErr
-                  ? 'Supabase permission denied (42501). Jalankan SQL GRANT di Supabase SQL Editor.'
-                  : 'Gagal menyimpan ke cloud Supabase. Cek koneksi internet.'
-              );
-            }
-          });
+      if (!supabaseClient || isSyncingFromCloud) {
+        return Promise.resolve({ ok: true, localOnly: true });
       }
+
+      isSavingToCloud = true;
+      return supabaseClient
+        .from('icp_app_state')
+        .upsert({
+          id: SUPABASE_ROW_ID,
+          data: dataObj,
+          updated_at: new Date().toISOString()
+        })
+        .then(({ error }) => {
+          if (error) {
+            console.error('Supabase sync error:', error);
+            const isPermErr = error.code === '42501' || (error.message && error.message.includes('permission denied'));
+            notifyCloudIssue(
+              isPermErr
+                ? 'Supabase permission denied (42501). Jalankan SQL GRANT di Supabase SQL Editor.'
+                : `Gagal menyimpan ke cloud Supabase: ${error.message || 'Cek koneksi internet.'}`
+            );
+            return { ok: false, error };
+          }
+          return { ok: true };
+        })
+        .catch(err => {
+          console.error('Supabase upsert exception:', err);
+          notifyCloudIssue('Gagal terhubung ke server Supabase saat menyimpan.');
+          return { ok: false, error: err };
+        })
+        .finally(() => {
+          isSavingToCloud = false;
+        });
     }
 
     async function syncFromSupabase(shouldRender = true) {
-      if (!supabaseClient) return;
+      if (!supabaseClient || isSavingToCloud) return;
+      if (Date.now() - lastLocalMutationAt < 4000) return;
       isSyncingFromCloud = true;
       try {
         const { data, error } = await supabaseClient
@@ -506,6 +523,10 @@
           if (isPermErr) {
             notifyCloudIssue('Supabase permission denied (42501). Jalankan SQL GRANT di Supabase SQL Editor.');
           }
+          return;
+        }
+
+        if (Date.now() - lastLocalMutationAt < 4000 || isSavingToCloud) {
           return;
         }
 
@@ -544,6 +565,7 @@
             'postgres_changes',
             { event: '*', schema: 'public', table: 'icp_app_state', filter: `id=eq.${SUPABASE_ROW_ID}` },
             payload => {
+              if (isSavingToCloud || Date.now() - lastLocalMutationAt < 4000) return;
               const incoming = payload && payload.new && payload.new.data;
               if (!incoming) return;
               isSyncingFromCloud = true;
@@ -565,12 +587,14 @@
         console.warn('Realtime subscription fallback to polling:', e);
       }
 
-      // Sinkronisasi berkala setiap 12 detik saat tab aktif agar perubahan dari perangkat lain selalu terbaca
+      // Sinkronisasi berkala setiap 15 detik saat tab aktif dan tidak sedang mengedit/menyimpan
       setInterval(() => {
-        if (!document.hidden) {
+        const activeTag = document.activeElement ? document.activeElement.tagName : '';
+        const isEditingInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag);
+        if (!document.hidden && !isSavingToCloud && !isEditingInput && Date.now() - lastLocalMutationAt > 5000) {
           syncFromSupabase(true);
         }
-      }, 12000);
+      }, 15000);
     }
 
     function loadData() {
@@ -2639,7 +2663,7 @@
       renderApp();
     }
 
-    function saveAllScoresFromPage(subjectId) {
+    async function saveAllScoresFromPage(subjectId) {
       const ay = state.filters.academicYear;
       const sem = state.filters.semester;
       let hasInvalid = false;
@@ -2690,8 +2714,17 @@
         return;
       }
 
-      saveData();
-      showToast('All Summative (50%) and Formative (50%) scores saved successfully!');
+      const result = await saveData();
+      if (result && result.ok === false) {
+        renderApp();
+        return;
+      }
+
+      showToast(
+        result && result.localOnly
+          ? 'Saved locally in browser.'
+          : 'All Summative (50%) and Formative (50%) scores saved to Cloud!'
+      );
       renderApp();
     }
 
