@@ -106,11 +106,11 @@
 
   <script>
     /*************************************************************************
-     * 1. STORAGE KEY & DEFAULT SEED DATA
+     * 1. STORAGE KEY, SUPABASE CLOUD SYNC & DEFAULT SEED DATA
      *************************************************************************/
     const STORAGE_KEY = 'mimsuka_icp_portal_v5_dynamic_gc';
 
-    // === TEMPELKAN KREDENSIAL SUPABASE ANDA DI SINI ===
+    // Konfigurasi proyek Supabase Anda untuk sinkronisasi lintas perangkat
     const SUPABASE_URL = 'https://zgnhlduxszmgjdhvisyo.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_S1IcIGhhtEDDSdlsWO9ObA_B2Z_O_x1';
     const SUPABASE_ROW_ID = 'mimsuka_icp_main';
@@ -121,6 +121,17 @@
         SUPABASE_ANON_KEY.length > 20)
         ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
         : null;
+
+    let isSyncingFromCloud = false;
+    let lastCloudToastAt = 0;
+
+    function notifyCloudIssue(msg) {
+      const now = Date.now();
+      if (now - lastCloudToastAt > 5000) {
+        lastCloudToastAt = now;
+        showToast(msg, 'error');
+      }
+    }
 
     function getDefaultGradeClassConfigByYear() {
       return {
@@ -265,7 +276,7 @@
           { id: 'ICP-26-202', fullName: 'Arkananta Rayyan Pratama', parentName: 'Dwi Pratama, S.Kom.', grade: '2', className: 'Oxford', academicYear: '2026/2027', gender: 'Male', status: 'Active' },
           { id: 'ICP-26-203', fullName: 'Khayla Safira Ramadhani', parentName: 'Wahyu Nugroho', grade: '2', className: 'Oxford', academicYear: '2026/2027', gender: 'Female', status: 'Active' },
           { id: 'ICP-26-204', fullName: 'Fathan Al-Ghifari', parentName: 'Ir. Lukman Hakim', grade: '2', className: 'Oxford', academicYear: '2026/2027', gender: 'Male', status: 'Active' },
-          { id: 'ICP-26-205', fullName: 'Almira Shanum Kusuma', parentName: ' Kusuma Wardhana', grade: '2', className: 'Oxford', academicYear: '2026/2027', gender: 'Female', status: 'Active' },
+          { id: 'ICP-26-205', fullName: 'Almira Shanum Kusuma', parentName: 'Kusuma Wardhana', grade: '2', className: 'Oxford', academicYear: '2026/2027', gender: 'Female', status: 'Active' },
           { id: 'ICP-26-206', fullName: 'Bima Sakti Ramadhan', parentName: 'Yusuf Ramadhan', grade: '2', className: 'Oxford', academicYear: '2026/2027', gender: 'Male', status: 'Active' },
 
           { id: 'ICP-26-301', fullName: 'Keenan Abimanyu Santoso', parentName: 'Eko Santoso, S.H.', grade: '3', className: 'Harvard', academicYear: '2026/2027', gender: 'Male', status: 'Active' },
@@ -276,32 +287,26 @@
           { id: 'ICP-26-306', fullName: 'Nadia Kirana Putri', parentName: 'Teguh Putrianto', grade: '3', className: 'Harvard', academicYear: '2026/2027', gender: 'Female', status: 'Active' }
         ],
         los: [
-          // Grade 2 English (Bab 1: 2 LOs, Bab 2: 2 LOs)
           { id: 'LO-ENG-2-1', grade: '2', academicYear: '2026/2027', semester: 'Semester 1', subjectId: 'ENG', chapter: 'Bab 1', code: 'ENG.2.1', domain: 'Listening', description: 'Understand main ideas and specific details in short spoken classroom instructions and dialogues.' },
           { id: 'LO-ENG-2-2', grade: '2', academicYear: '2026/2027', semester: 'Semester 1', subjectId: 'ENG', chapter: 'Bab 1', code: 'ENG.2.2', domain: 'Speaking', description: 'Express ideas, daily routines, and simple descriptions clearly using appropriate vocabulary.' },
           { id: 'LO-ENG-2-3', grade: '2', academicYear: '2026/2027', semester: 'Semester 1', subjectId: 'ENG', chapter: 'Bab 2', code: 'ENG.2.3', domain: 'Reading', description: 'Read and comprehend short narrative and informational texts to identify key facts.' },
           { id: 'LO-ENG-2-4', grade: '2', academicYear: '2026/2027', semester: 'Semester 1', subjectId: 'ENG', chapter: 'Bab 2', code: 'ENG.2.4', domain: 'Writing', description: 'Write structured short paragraphs with accurate spelling, capitalization, and punctuation.' },
 
-          // Grade 2 Mathematics (Bab 1: 2 LOs, Bab 2: 2 LOs)
           { id: 'LO-MTH-2-1', grade: '2', academicYear: '2026/2027', semester: 'Semester 1', subjectId: 'MTH', chapter: 'Bab 1', code: 'MTH.2.1', domain: 'Number', description: 'Count, read, compare, and solve addition and subtraction problems up to 1000.' },
           { id: 'LO-MTH-2-2', grade: '2', academicYear: '2026/2027', semester: 'Semester 1', subjectId: 'MTH', chapter: 'Bab 1', code: 'MTH.2.2', domain: 'Number', description: 'Understand multiplication and division facts and apply them to word problems.' },
           { id: 'LO-MTH-2-3', grade: '2', academicYear: '2026/2027', semester: 'Semester 1', subjectId: 'MTH', chapter: 'Bab 2', code: 'MTH.2.3', domain: 'Geometry', description: 'Identify properties of 2D shapes and 3D solids including faces, edges, and symmetry.' },
           { id: 'LO-MTH-2-4', grade: '2', academicYear: '2026/2027', semester: 'Semester 1', subjectId: 'MTH', chapter: 'Bab 2', code: 'MTH.2.4', domain: 'Measure', description: 'Measure and compare length, mass, capacity, and read time accurately.' },
 
-          // Grade 2 Science (Bab 1: 2 LOs)
           { id: 'LO-SCI-2-1', grade: '2', academicYear: '2026/2027', semester: 'Semester 1', subjectId: 'SCI', chapter: 'Bab 1', code: 'SCI.2.1', domain: 'Scientific Knowledge', description: 'Identify living things, life processes, and states of matter in everyday surroundings.' },
           { id: 'LO-SCI-2-2', grade: '2', academicYear: '2026/2027', semester: 'Semester 1', subjectId: 'SCI', chapter: 'Bab 1', code: 'SCI.2.2', domain: 'Scientific Skills', description: 'Carry out simple investigations, record observations safely, and state conclusions.' },
 
-          // Grade 2 Global Perspectives (Bab 1: 2 LOs)
           { id: 'LO-GP-2-1', grade: '2', academicYear: '2026/2027', semester: 'Semester 1', subjectId: 'GP', chapter: 'Bab 1', code: 'GP.2.1', domain: 'Research', description: 'Ask simple inquiry questions and gather information from books and guided observations.' },
           { id: 'LO-GP-2-2', grade: '2', academicYear: '2026/2027', semester: 'Semester 1', subjectId: 'GP', chapter: 'Bab 1', code: 'GP.2.2', domain: 'Collaboration', description: 'Share ideas respectfully and work cooperatively in group learning tasks.' },
 
-          // Grade 1 Sample LOs
           { id: 'LO-ENG-1-1', grade: '1', academicYear: '2026/2027', semester: 'Semester 1', subjectId: 'ENG', chapter: 'Bab 1', code: 'ENG.1.1', domain: 'Listening', description: 'Follow simple classroom instructions and greetings in English.' },
           { id: 'LO-ENG-1-2', grade: '1', academicYear: '2026/2027', semester: 'Semester 1', subjectId: 'ENG', chapter: 'Bab 1', code: 'ENG.1.2', domain: 'Speaking', description: 'Name familiar classroom objects, colors, and family members.' },
           { id: 'LO-MTH-1-1', grade: '1', academicYear: '2026/2027', semester: 'Semester 1', subjectId: 'MTH', chapter: 'Bab 1', code: 'MTH.1.1', domain: 'Number', description: 'Count, read, and order numbers up to 100 accurately.' },
 
-          // Grade 3 Sample LOs
           { id: 'LO-ENG-3-1', grade: '3', academicYear: '2026/2027', semester: 'Semester 1', subjectId: 'ENG', chapter: 'Bab 1', code: 'ENG.3.1', domain: 'Reading', description: 'Infer meaning and summarize main points from grade-level passages.' },
           { id: 'LO-ENG-3-2', grade: '3', academicYear: '2026/2027', semester: 'Semester 1', subjectId: 'ENG', chapter: 'Bab 1', code: 'ENG.3.2', domain: 'Writing', description: 'Compose clear multi-sentence paragraphs with varied vocabulary.' },
           { id: 'LO-SCI-3-1', grade: '3', academicYear: '2026/2027', semester: 'Semester 1', subjectId: 'SCI', chapter: 'Bab 1', code: 'SCI.3.1', domain: 'Scientific Knowledge', description: 'Explain forces, magnets, and plant life cycles using scientific terms.' }
@@ -393,7 +398,7 @@
     }
 
     /*************************************************************************
-     * 2. APPLICATION STATE & LOCAL STORAGE HELPERS
+     * 2. APPLICATION STATE, LOCAL STORAGE & MULTI-DEVICE CLOUD HELPERS
      *************************************************************************/
     const state = {
       currentUser: null,
@@ -416,7 +421,7 @@
       autoDeductAttendance: true
     };
 
-    function normalizeGradeClassConfig(parsedSettings, studentsList = []) {
+    function normalizeGradeClassConfig(parsedSettings) {
       const defMap = getDefaultGradeClassConfigByYear();
       const map = parsedSettings && parsedSettings.gradeClassesByYear && typeof parsedSettings.gradeClassesByYear === 'object'
         ? { ...parsedSettings.gradeClassesByYear }
@@ -440,6 +445,21 @@
       return map;
     }
 
+    function hydrateAppData(rawObj) {
+      const def = getDefaultData();
+      const parsed = rawObj && typeof rawObj === 'object' ? rawObj : def;
+      parsed.settings = { ...def.settings, ...(parsed.settings || {}) };
+      parsed.settings.gradeClassesByYear = normalizeGradeClassConfig(parsed.settings);
+      parsed.issuedReports = parsed.issuedReports || {};
+      parsed.users = (parsed.users || def.users).map(u => ({ nbm: '', ...u }));
+      parsed.subjects = parsed.subjects || def.subjects;
+      parsed.students = parsed.students || def.students;
+      parsed.los = parsed.los || def.los;
+      parsed.scores = parsed.scores || def.scores;
+      parsed.homeroom = parsed.homeroom || def.homeroom;
+      return parsed;
+    }
+
     function saveData(dataObj = appData) {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(dataObj));
@@ -448,7 +468,7 @@
         showToast('Warning: Browser storage quota exceeded or restricted.', 'error');
       }
 
-      if (supabaseClient) {
+      if (supabaseClient && !isSyncingFromCloud) {
         supabaseClient
           .from('icp_app_state')
           .upsert({
@@ -459,14 +479,20 @@
           .then(({ error }) => {
             if (error) {
               console.error('Supabase sync error:', error);
-              showToast('Cloud sync failed. Check Supabase connection.', 'error');
+              const isPermErr = error.code === '42501' || (error.message && error.message.includes('permission denied'));
+              notifyCloudIssue(
+                isPermErr
+                  ? 'Supabase permission denied (42501). Jalankan SQL GRANT di Supabase SQL Editor.'
+                  : 'Gagal menyimpan ke cloud Supabase. Cek koneksi internet.'
+              );
             }
           });
       }
     }
 
-    async function syncFromSupabase() {
+    async function syncFromSupabase(shouldRender = true) {
       if (!supabaseClient) return;
+      isSyncingFromCloud = true;
       try {
         const { data, error } = await supabaseClient
           .from('icp_app_state')
@@ -476,21 +502,26 @@
 
         if (error) {
           console.error('Supabase load error:', error);
+          const isPermErr = error.code === '42501' || (error.message && error.message.includes('permission denied'));
+          if (isPermErr) {
+            notifyCloudIssue('Supabase permission denied (42501). Jalankan SQL GRANT di Supabase SQL Editor.');
+          }
           return;
         }
 
         if (data && data.data) {
-          const def = getDefaultData();
-          const parsed = data.data;
-          parsed.settings = { ...def.settings, ...(parsed.settings || {}) };
-          parsed.settings.gradeClassesByYear = normalizeGradeClassConfig(parsed.settings, parsed.students || []);
-          parsed.issuedReports = parsed.issuedReports || {};
-          parsed.users = (parsed.users || def.users).map(u => ({ nbm: '', ...u }));
-          appData = parsed;
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
-          renderApp();
+          appData = hydrateAppData(data.data);
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+          } catch (e) {}
+          if (state.currentUser) {
+            const refreshedUser = appData.users.find(u => u.id === state.currentUser.id);
+            if (refreshedUser) state.currentUser = refreshedUser;
+          }
+          if (shouldRender) {
+            renderApp();
+          }
         } else {
-          // Pertama kali: unggah data awal ke Supabase
           await supabaseClient.from('icp_app_state').upsert({
             id: SUPABASE_ROW_ID,
             data: appData,
@@ -499,20 +530,54 @@
         }
       } catch (err) {
         console.error('Supabase sync exception:', err);
+      } finally {
+        isSyncingFromCloud = false;
       }
+    }
+
+    function startRealtimeMultiDeviceSync() {
+      if (!supabaseClient) return;
+      try {
+        supabaseClient
+          .channel('icp-app-state-realtime')
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'icp_app_state', filter: `id=eq.${SUPABASE_ROW_ID}` },
+            payload => {
+              const incoming = payload && payload.new && payload.new.data;
+              if (!incoming) return;
+              isSyncingFromCloud = true;
+              try {
+                appData = hydrateAppData(incoming);
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+                if (state.currentUser) {
+                  const refreshedUser = appData.users.find(u => u.id === state.currentUser.id);
+                  if (refreshedUser) state.currentUser = refreshedUser;
+                }
+                renderApp();
+              } finally {
+                isSyncingFromCloud = false;
+              }
+            }
+          )
+          .subscribe();
+      } catch (e) {
+        console.warn('Realtime subscription fallback to polling:', e);
+      }
+
+      // Sinkronisasi berkala setiap 12 detik saat tab aktif agar perubahan dari perangkat lain selalu terbaca
+      setInterval(() => {
+        if (!document.hidden) {
+          syncFromSupabase(true);
+        }
+      }, 12000);
     }
 
     function loadData() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
-          const parsed = JSON.parse(raw);
-          const def = getDefaultData();
-          parsed.settings = { ...def.settings, ...(parsed.settings || {}) };
-          parsed.settings.gradeClassesByYear = normalizeGradeClassConfig(parsed.settings, parsed.students || []);
-          parsed.issuedReports = parsed.issuedReports || {};
-          parsed.users = (parsed.users || def.users).map(u => ({ nbm: '', ...u }));
-          return parsed;
+          return hydrateAppData(JSON.parse(raw));
         }
       } catch (e) {
         console.warn('Failed to parse saved data, loading seed data.', e);
@@ -529,7 +594,7 @@
      *************************************************************************/
     function getGradeClassListForYear(ay = state.filters.academicYear) {
       if (!appData.settings.gradeClassesByYear) {
-        appData.settings.gradeClassesByYear = normalizeGradeClassConfig(appData.settings, appData.students);
+        appData.settings.gradeClassesByYear = normalizeGradeClassConfig(appData.settings);
       }
       if (!Array.isArray(appData.settings.gradeClassesByYear[ay])) {
         appData.settings.gradeClassesByYear[ay] = [];
@@ -849,13 +914,6 @@
       return { letter: 'D', label: 'Needs Support', badgeClass: 'bg-red-50 text-red-700 border-red-200' };
     }
 
-    /**
-     * Calculates student subject achievement:
-     * - Summative (50%): Each Chapter (Bab) average is equal-weighted across its LOs (sum / count).
-     *   Overall Summative Avg is the equal-weighted average of chapter averages.
-     * - Formative (50%): Equal-weighted average of Midterm, Finalterm, and Project.
-     * - Final Score = (0.5 * Summative Avg) + (0.5 * Formative Avg).
-     */
     function calculateStudentSubjectStats(student, subjectId, ay, sem) {
       const rec = getScoreRecord(ay, sem, student.id);
       const subjLOs = appData.los.filter(
@@ -1087,7 +1145,7 @@
 
               <div class="mt-8 pt-5 border-t border-white/10 text-xs text-slate-400 space-y-1">
                 <p class="font-medium text-slate-300">${escapeHtml(appData.settings.address)}</p>
-                <p>Academic Year ${escapeHtml(state.filters.academicYear)} • Multi-Role Teacher Login</p>
+                <p>Academic Year ${escapeHtml(state.filters.academicYear)} • Multi-Device Cloud Sync Active</p>
               </div>
             </div>
 
@@ -1288,6 +1346,13 @@
               </div>
 
               <div class="flex items-center gap-3 flex-wrap">
+                <button type="button" onclick="syncFromSupabase(true).then(() => showToast('Synced with cloud database!'))"
+                  class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-bold flex items-center gap-1.5 transition"
+                  title="Sync latest changes across devices">
+                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-blue-700"></i>
+                  <span class="hidden sm:inline">Cloud Sync</span>
+                </button>
+
                 <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
                   <button onclick="setLang('ID')" class="px-2.5 py-1 rounded-lg text-xs font-bold transition ${state.lang === 'ID' ? 'bg-[#0F2342] text-white' : 'text-slate-600 hover:text-slate-900'}">ID</button>
                   <button onclick="setLang('EN')" class="px-2.5 py-1 rounded-lg text-xs font-bold transition ${state.lang === 'EN' ? 'bg-[#0F2342] text-white' : 'text-slate-600 hover:text-slate-900'}">EN</button>
@@ -1782,12 +1847,12 @@
 
                   <select onchange="updateFilter('grade', this.value)" class="rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs font-semibold bg-white">
                     <option value="ALL" ${state.filters.grade === 'ALL' ? 'selected' : ''}>All Grades</option>
-                    ${configuredGrades.map(g => `<option value="${g}" ${String(state.filters.grade) === String(g) ? 'selected' : ''}>Grade ${escapeHtml(g)}</option>`).join('')}
+                    ${configuredGrades.map(g => `<option value="${g}" ${String(g) === String(state.filters.grade) ? 'selected' : ''}>Grade ${escapeHtml(g)}</option>`).join('')}
                   </select>
 
                   <select onchange="updateFilter('className', this.value)" class="rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs font-semibold bg-white">
                     <option value="ALL" ${state.filters.className === 'ALL' ? 'selected' : ''}>All Classes</option>
-                    ${configuredClasses.map(c => `<option value="${c}" ${String(state.filters.className) === String(c) ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
+                    ${configuredClasses.map(c => `<option value="${c}" ${String(c) === String(state.filters.className) ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
                   </select>
                 </div>
               </div>
@@ -3058,30 +3123,36 @@
         return;
       }
       showToast(`Generating PDF for ${student.fullName}...`, 'info');
-      const container = document.createElement('div');
-      container.style.position = 'fixed';
-      container.style.left = '-9999px';
-      container.style.top = '0';
-      container.style.width = '210mm';
-      container.innerHTML = buildSingleStudentA4Html(student, ay, sem, false);
-      document.body.appendChild(container);
+      const host = document.createElement('div');
+      host.style.position = 'fixed';
+      host.style.left = '0';
+      host.style.top = '0';
+      host.style.width = '210mm';
+      host.style.opacity = '0.01';
+      host.style.pointerEvents = 'none';
+      host.style.zIndex = '-1';
+      host.style.background = '#FFFFFF';
+      host.innerHTML = buildSingleStudentA4Html(student, ay, sem, false);
+      document.body.appendChild(host);
+      await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 120)));
+      const targetSheet = host.querySelector('.a4-sheet') || host;
       try {
         await html2pdf()
           .set({
             margin: 0,
             filename: `Report_Card_${student.id}_${student.fullName.replace(/\s+/g, '_')}.pdf`,
             image: { type: 'jpeg', quality: 0.96 },
-            html2canvas: { scale: 2, useCORS: true, logging: false },
+            html2canvas: { scale: 2, useCORS: true, allowTaint: true, backgroundColor: '#FFFFFF', logging: false },
             jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
           })
-          .from(container)
+          .from(targetSheet)
           .save();
         showToast(`PDF downloaded for ${student.fullName}!`);
       } catch (err) {
         console.error(err);
         showToast('Failed to export student PDF.', 'error');
       } finally {
-        document.body.removeChild(container);
+        if (host.parentNode) host.parentNode.removeChild(host);
       }
     }
 
@@ -3129,15 +3200,20 @@
       }
 
       showToast(`Generating merged A4 PDF for ${classStudents.length} students in ${grade}/${className}...`, 'info');
-      const container = document.createElement('div');
-      container.style.position = 'fixed';
-      container.style.left = '-9999px';
-      container.style.top = '0';
-      container.style.width = '210mm';
-      container.innerHTML = classStudents
+      const host = document.createElement('div');
+      host.style.position = 'fixed';
+      host.style.left = '0';
+      host.style.top = '0';
+      host.style.width = '210mm';
+      host.style.opacity = '0.01';
+      host.style.pointerEvents = 'none';
+      host.style.zIndex = '-1';
+      host.style.background = '#FFFFFF';
+      host.innerHTML = classStudents
         .map((st, idx) => buildSingleStudentA4Html(st, ay, sem, idx < classStudents.length - 1))
         .join('');
-      document.body.appendChild(container);
+      document.body.appendChild(host);
+      await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 150)));
 
       try {
         await html2pdf()
@@ -3145,18 +3221,18 @@
             margin: 0,
             filename: `Report_Cards_Grade_${grade}_${className}_${ay.replace('/', '-')}_${sem.replace(/\s+/g, '_')}.pdf`,
             image: { type: 'jpeg', quality: 0.95 },
-            html2canvas: { scale: 2, useCORS: true, logging: false },
+            html2canvas: { scale: 2, useCORS: true, allowTaint: true, backgroundColor: '#FFFFFF', logging: false },
             jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
             pagebreak: { mode: ['css', 'legacy'], after: '.a4-page-break' }
           })
-          .from(container)
+          .from(host)
           .save();
         showToast(`Merged Class PDF downloaded (${classStudents.length} students)!`);
       } catch (err) {
         console.error('Merged PDF error:', err);
         showToast('Failed to generate merged class PDF.', 'error');
       } finally {
-        document.body.removeChild(container);
+        if (host.parentNode) host.parentNode.removeChild(host);
       }
     }
 
@@ -3775,7 +3851,9 @@
 
     window.addEventListener('DOMContentLoaded', () => {
       renderApp();
-      syncFromSupabase();
+      syncFromSupabase(true).then(() => {
+        startRealtimeMultiDeviceSync();
+      });
     });
   </script>
 </body>
