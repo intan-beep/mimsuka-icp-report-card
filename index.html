@@ -14,6 +14,8 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
   <!-- SheetJS (xlsx) for real Excel (.xlsx) template download, bulk student import & export -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <!-- Supabase JS Client for Online Cloud Sync -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     * {
       box-sizing: border-box;
@@ -107,6 +109,18 @@
      * 1. STORAGE KEY & DEFAULT SEED DATA
      *************************************************************************/
     const STORAGE_KEY = 'mimsuka_icp_portal_v5_dynamic_gc';
+
+    // === TEMPELKAN KREDENSIAL SUPABASE ANDA DI SINI ===
+    const SUPABASE_URL = 'https://zgnhlduxszmgjdhvisyo.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_S1IcIGhhtEDDSdlsWO9ObA_B2Z_O_x1';
+    const SUPABASE_ROW_ID = 'mimsuka_icp_main';
+
+    const supabaseClient =
+      (typeof window.supabase !== 'undefined' &&
+        SUPABASE_URL.startsWith('https://') &&
+        SUPABASE_ANON_KEY.length > 20)
+        ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+        : null;
 
     function getDefaultGradeClassConfigByYear() {
       return {
@@ -432,6 +446,59 @@
       } catch (e) {
         console.warn('Could not save to localStorage:', e);
         showToast('Warning: Browser storage quota exceeded or restricted.', 'error');
+      }
+
+      if (supabaseClient) {
+        supabaseClient
+          .from('icp_app_state')
+          .upsert({
+            id: SUPABASE_ROW_ID,
+            data: dataObj,
+            updated_at: new Date().toISOString()
+          })
+          .then(({ error }) => {
+            if (error) {
+              console.error('Supabase sync error:', error);
+              showToast('Cloud sync failed. Check Supabase connection.', 'error');
+            }
+          });
+      }
+    }
+
+    async function syncFromSupabase() {
+      if (!supabaseClient) return;
+      try {
+        const { data, error } = await supabaseClient
+          .from('icp_app_state')
+          .select('data')
+          .eq('id', SUPABASE_ROW_ID)
+          .maybeSingle();
+
+        if (error) {
+          console.error('Supabase load error:', error);
+          return;
+        }
+
+        if (data && data.data) {
+          const def = getDefaultData();
+          const parsed = data.data;
+          parsed.settings = { ...def.settings, ...(parsed.settings || {}) };
+          parsed.settings.gradeClassesByYear = normalizeGradeClassConfig(parsed.settings, parsed.students || []);
+          parsed.issuedReports = parsed.issuedReports || {};
+          parsed.users = (parsed.users || def.users).map(u => ({ nbm: '', ...u }));
+          appData = parsed;
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+          renderApp();
+        } else {
+          // Pertama kali: unggah data awal ke Supabase
+          await supabaseClient.from('icp_app_state').upsert({
+            id: SUPABASE_ROW_ID,
+            data: appData,
+            updated_at: new Date().toISOString()
+          });
+        }
+      } catch (err) {
+        console.error('Supabase sync exception:', err);
       }
     }
 
@@ -3708,6 +3775,7 @@
 
     window.addEventListener('DOMContentLoaded', () => {
       renderApp();
+      syncFromSupabase();
     });
   </script>
 </body>
